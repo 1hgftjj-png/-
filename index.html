@@ -1,0 +1,283 @@
+﻿<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>統測倒數</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #f5ece6;
+            --card-bg-color: #2b2521;
+            --digit-color: #e2cbb9;
+        }
+
+        body { 
+            font-family: "Helvetica Neue", Helvetica, Arial, "Microsoft JhengHei", sans-serif; 
+            margin: 0; height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center; 
+            overflow: hidden; user-select: none; color: #4a3f35; 
+            background-color: var(--bg-color); 
+        }
+        
+        .header { text-align: center; margin-bottom: 4vh; transition: opacity 0.5s ease; }
+        .title { font-size: clamp(34px, 5vw, 65px); font-weight: 900; letter-spacing: 4px; margin-bottom: 15px; color: #3b3128; text-shadow: 2px 2px 4px rgba(255,255,255,0.8), -1px -1px 3px rgba(0, 0, 0, 0.05); }
+        .time-info { font-size: clamp(14px, 2vw, 18px); color: #7b6a5d; letter-spacing: 2px; margin-bottom: 8px; font-family: "Courier New", Courier, monospace, "Microsoft JhengHei"; font-weight: bold; }
+        
+        .countdown-container { display: flex; gap: clamp(12px, 3vw, 25px); justify-content: center; align-items: center; position: relative; z-index: 2; }
+        .time-section { display: flex; flex-direction: column; align-items: center; }
+        
+        .flip-card { 
+            position: relative; width: clamp(70px, 14vw, 140px); height: clamp(95px, 19vw, 180px); 
+            border-radius: 14px; perspective: 1200px; font-family: "Impact", "Arial Black", sans-serif; 
+            font-size: clamp(55px, 11vw, 110px); font-weight: normal; color: var(--digit-color); 
+            line-height: clamp(95px, 19vw, 180px); text-align: center; 
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.15), inset 0 2px 0 rgba(255, 255, 255, 0.1); 
+            background-color: var(--card-bg-color); transition: width 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); 
+        }
+        
+        .flip-card.three-digits { width: clamp(105px, 21vw, 210px); }
+        .flip-card.four-digits { width: clamp(140px, 28vw, 280px); }
+
+        .half { 
+            position: absolute; left: 0; width: 100%; height: 50%; 
+            background-color: var(--card-bg-color);
+            background-image: linear-gradient(to bottom, rgba(255,255,255,0.08) 0%, rgba(0,0,0,0.2) 100%);
+            overflow: hidden; will-change: transform; /* 啟用 GPU 加速 */
+        }
+        .half::after { content: ''; position: absolute; left: 0; width: 100%; height: 2px; background-color: rgba(0, 0, 0, 0.4); box-shadow: 0 1px 0 rgba(255,255,255,0.05); }
+        .top::after, .flap-top::after { bottom: 0; } 
+        .bottom::after, .flap-bottom::after { top: 0; }
+        .top, .flap-top { top: 0; border-top-left-radius: 14px; border-top-right-radius: 14px; transform-origin: bottom; } 
+        .bottom, .flap-bottom { bottom: 0; border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; transform-origin: top; }
+        .half span { display: block; width: 100%; height: 200%; text-shadow: 0 2px 4px rgba(0,0,0,0.3); }
+        .top span, .flap-top span { transform: translateY(0); } 
+        .bottom span, .flap-bottom span { transform: translateY(-50%); }
+        .flap-top { z-index: 2; backface-visibility: hidden; will-change: transform; } 
+        .flap-bottom { z-index: 2; transform: rotateX(90deg); backface-visibility: hidden; will-change: transform; }
+        
+        .flap-top.flipping { animation: flipTop 0.4s ease-in forwards; } 
+        .flap-bottom.flipping { animation: flipBottom 0.4s ease-out 0.4s forwards; }
+        
+        .separator { font-size: clamp(35px, 7vw, 75px); font-weight: bold; color: var(--card-bg-color); margin-bottom: clamp(25px, 5vw, 55px); animation: blink 1s infinite; opacity: 0.8;}
+        
+        /* 標籤顏色與卡片底色連動，讓整體更有一致性 */
+        .label { margin-top: 18px; font-size: clamp(14px, 1.8vw, 22px); font-weight: 800; color: var(--card-bg-color); letter-spacing: 4px; text-shadow: 1px 1px 0 rgba(255,255,255,0.5); opacity: 0.8; }
+        
+        .footer { margin-top: 6vh; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 15px; width: 90%; max-width: 800px; }
+        .quote-container { box-sizing: border-box; background: rgba(255, 255, 255, 0.3); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); padding: 20px 30px; border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.5); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05); width: 100%; }
+        .daily-quote { color: #635245; font-size: clamp(16px, 2.2vw, 20px); font-weight: bold; letter-spacing: 2px; line-height: 1.5; }
+        .daily-quote::before { content: "「 "; color: #a89484; font-size: 1.2em;} 
+        .daily-quote::after { content: " 」"; color: #a89484; font-size: 1.2em;}
+        .note { color: #827265; font-size: clamp(12px, 1.6vw, 14px); letter-spacing: 1px; margin-top: 10px;}
+        .hint { color: #a89484; font-size: 13px; letter-spacing: 1.5px; opacity: 0.8; }
+        
+        #finished-message { 
+            display: none; text-align: center; position: absolute; top: 15vh; width: 95%; max-width: 1000px; 
+            animation: fadeInDown 1.5s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; z-index: 10; 
+        }
+        #finished-title { font-size: clamp(32px, 5vw, 60px); font-weight: 900; color: #8c7a6b; margin-bottom: 25px; letter-spacing: 4px; text-shadow: 2px 2px 0 #fff; }
+        #golden-sentence { 
+            font-size: clamp(20px, 3.5vw, 40px); font-weight: 900; color: #4a3f35; 
+            background: linear-gradient(45deg, #c9a477 0%, #755b41 50%, #c9a477 100%); 
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent; 
+            background-size: 200% auto; animation: shine 3s linear infinite; 
+            text-shadow: 0 4px 15px rgba(201, 164, 119, 0.4); line-height: 1.4; white-space: nowrap; word-break: keep-all;
+        }
+        
+        @keyframes flipTop { 100% { transform: rotateX(-90deg); } } 
+        @keyframes flipBottom { 0% { transform: rotateX(90deg); } 100% { transform: rotateX(0deg); } }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } } 
+        @keyframes fadeInDown { from { opacity: 0; transform: translateY(-30px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes shine { to { background-position: 200% auto; } }
+        
+        @media (max-width: 600px) { 
+            .countdown-container { flex-wrap: wrap; justify-content: center; gap: 15px; } 
+            .separator { display: none; } 
+            .time-section { margin-bottom: 10px; width: 42%; } 
+            #finished-message { top: 10vh; } 
+            .quote-container { padding: 15px 20px; } 
+            #golden-sentence { white-space: normal; }
+        }
+    </style>
+</head>
+<body>
+    <header class="header" id="normal-header">
+        <div class="title">統測倒數</div>
+        <div class="time-info" id="current-time-display">現在時間：載入中...</div>
+        <div class="time-info">目標時間：2026-04-25 00:00:00 (統測)</div>
+    </header>
+
+    <div id="finished-message">
+        <div id="finished-title">✨ 統測時間到 ✨</div>
+        <div id="golden-sentence">載入中...</div>
+    </div>
+
+    <div class="countdown-container">
+        <div class="time-section">
+            <div class="flip-card" id="card-days" data-current=""><div class="half top"><span class="next-val">00</span></div><div class="half bottom"><span class="curr-val">00</span></div><div class="half flap-top"><span class="curr-val">00</span></div><div class="half flap-bottom"><span class="next-val">00</span></div></div>
+            <div class="label">DAYS</div>
+        </div>
+        <span class="separator">:</span>
+        <div class="time-section">
+            <div class="flip-card" id="card-hours" data-current=""><div class="half top"><span class="next-val">00</span></div><div class="half bottom"><span class="curr-val">00</span></div><div class="half flap-top"><span class="curr-val">00</span></div><div class="half flap-bottom"><span class="next-val">00</span></div></div>
+            <div class="label">HOURS</div>
+        </div>
+        <span class="separator">:</span>
+        <div class="time-section">
+            <div class="flip-card" id="card-minutes" data-current=""><div class="half top"><span class="next-val">00</span></div><div class="half bottom"><span class="curr-val">00</span></div><div class="half flap-top"><span class="curr-val">00</span></div><div class="half flap-bottom"><span class="next-val">00</span></div></div>
+            <div class="label">MINS</div>
+        </div>
+        <span class="separator">:</span>
+        <div class="time-section">
+            <div class="flip-card" id="card-seconds" data-current=""><div class="half top"><span class="next-val">00</span></div><div class="half bottom"><span class="curr-val">00</span></div><div class="half flap-top"><span class="curr-val">00</span></div><div class="half flap-bottom"><span class="next-val">00</span></div></div>
+            <div class="label">SECS</div>
+        </div>
+    </div>
+
+    <footer class="footer">
+        <div class="quote-container">
+            <div id="daily-quote" class="daily-quote">載入中...</div>
+            <div class="note">備註：此時間是以 4/25 剛開始的那一刻為準。</div>
+        </div>
+        <div class="hint">💡 雙擊畫面可切換全螢幕</div>
+    </footer>
+
+    <script>
+        const targetDate = new Date("2026-04-24T16:00:00.000Z").getTime();
+        let countdownTimer; 
+        let confettiInterval; 
+        
+        const preExamQuotes = [ 
+            "每一次的翻頁，都在向目標靠近。", 
+            "堅持下去，今天的汗水是明天的底氣！", 
+            "你比想像中更強大，專注當下，一步一腳印。", 
+            "把焦慮化為行動，未來的你會感謝現在拼命的自己。", 
+            "沒有暗礁，哪能激起美麗的浪花？", 
+            "所有的不甘平凡，都是為了迎來破繭成蝶的那天。" 
+        ];
+        const goldenSentences = [ 
+            "乾坤未定，你我皆是黑馬！", 
+            "所有的努力，都在這一刻開花結果。", 
+            "你已經準備好迎接這場挑戰。", 
+            "終點就在眼前，邁開步伐，展翅高飛吧！" 
+        ];
+        
+        const domElements = { 
+            currentTimeDisplay: document.getElementById('current-time-display'), 
+            normalHeader: document.getElementById('normal-header'), 
+            finishedMessage: document.getElementById('finished-message'), 
+            dailyQuote: document.getElementById('daily-quote'), 
+            goldenSentence: document.getElementById('golden-sentence'), 
+            cards: ['days', 'hours', 'minutes', 'seconds'].reduce((acc, id) => { 
+                const el = document.getElementById(`card-${id}`); 
+                acc[id] = { 
+                    card: el, 
+                    nextVals: el.querySelectorAll('.next-val'), 
+                    currVals: el.querySelectorAll('.curr-val'), 
+                    flapTop: el.querySelector('.flap-top'), 
+                    flapBottom: el.querySelector('.flap-bottom') 
+                }; 
+                return acc; 
+            }, {}) 
+        };
+
+        window.onload = () => { 
+            domElements.dailyQuote.innerText = preExamQuotes[Math.floor(Math.random() * preExamQuotes.length)]; 
+        };
+
+        function fireConfetti() { 
+            confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } }); 
+            setTimeout(() => confetti({ particleCount: 100, angle: 60, spread: 55, origin: { x: 0, y: 0.6 } }), 200); 
+            setTimeout(() => confetti({ particleCount: 100, angle: 120, spread: 55, origin: { x: 1, y: 0.6 } }), 400); 
+        }
+
+        function getFormattedNow(nowObj) { 
+            const pad = num => String(num).padStart(2, '0'); 
+            return `${nowObj.getFullYear()}-${pad(nowObj.getMonth() + 1)}-${pad(nowObj.getDate())} ${pad(nowObj.getHours())}:${pad(nowObj.getMinutes())}:${pad(nowObj.getSeconds())}`; 
+        }
+        
+        function updateCard(id, newValue) { 
+            const StringValue = String(newValue);
+            const els = domElements.cards[id]; 
+            
+            if (els.card.dataset.current === StringValue) return; 
+
+            if (StringValue.length !== (els.card.dataset.current || "").length) {
+                els.card.classList.remove('three-digits', 'four-digits');
+                if (StringValue.length === 3) {
+                    els.card.classList.add('three-digits');
+                } else if (StringValue.length >= 4) {
+                    els.card.classList.add('four-digits');
+                }
+            }
+
+            els.card.dataset.current = StringValue; 
+            els.nextVals.forEach(el => el.innerText = StringValue); 
+            els.flapTop.classList.add('flipping'); 
+            els.flapBottom.classList.add('flipping'); 
+            
+            setTimeout(() => { 
+                els.flapTop.classList.remove('flipping'); 
+                els.flapBottom.classList.remove('flipping'); 
+                els.currVals.forEach(el => el.innerText = StringValue); 
+            }, 850); 
+        }
+
+        function triggerFinishState() { 
+            ['days', 'hours', 'minutes', 'seconds'].forEach(id => updateCard(id, "00")); 
+            
+            if (domElements.normalHeader.style.display !== 'none') { 
+                domElements.normalHeader.style.opacity = '0'; 
+                if (document.querySelector('.quote-container')) {
+                    document.querySelector('.quote-container').style.display = 'none'; 
+                }
+                setTimeout(() => { 
+                    domElements.normalHeader.style.display = 'none'; 
+                    domElements.finishedMessage.style.display = 'block'; 
+                    domElements.goldenSentence.innerText = goldenSentences[Math.floor(Math.random() * goldenSentences.length)]; 
+                }, 500); 
+            } 
+            
+            fireConfetti(); 
+            confettiInterval = setInterval(fireConfetti, 5000); 
+            setTimeout(() => { clearInterval(confettiInterval); }, 60000);
+        }
+
+        function updateCountdown() { 
+            const nowObj = new Date(); 
+            const now = nowObj.getTime(); 
+            
+            if (domElements.currentTimeDisplay) { 
+                domElements.currentTimeDisplay.innerText = `現在時間：${getFormattedNow(nowObj)}`; 
+            } 
+            
+            const distance = targetDate - now; 
+            if (distance < 0) { 
+                clearInterval(countdownTimer); 
+                triggerFinishState(); 
+                return; 
+            } 
+        
+            const days = Math.floor(distance / (1000 * 60 * 60 * 24)); 
+            const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)); 
+            const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60)); 
+            const seconds = Math.floor((distance % (1000 * 60)) / 1000); 
+            const pad = num => num.toString().padStart(2, '0'); 
+            
+            updateCard('days', days > 99 ? String(days) : pad(days)); 
+            updateCard('hours', pad(hours)); 
+            updateCard('minutes', pad(minutes)); 
+            updateCard('seconds', pad(seconds)); 
+        }
+        
+        updateCountdown(); 
+        countdownTimer = setInterval(updateCountdown, 1000);
+        
+        document.body.addEventListener('dblclick', () => { 
+            if (!document.fullscreenElement) document.documentElement.requestFullscreen(); 
+            else if (document.exitFullscreen) document.exitFullscreen(); 
+        });
+    </script>
+</body>
+</html>
+    
